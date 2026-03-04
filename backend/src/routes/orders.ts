@@ -1,69 +1,85 @@
-import { Router, Request, Response } from 'express';
-import { Order } from '../../../shared/types';
-import { mockOrders } from '../data/mockOrders';
+import { Router, Request, Response } from "express";
+import {
+  validateBody,
+  validateQuery,
+  createOrderSchema,
+  updateOrderStatusSchema,
+  OrderFiltersInput,
+} from "../validators/orderValidators";
+import * as orderService from "../services/orderService";
+import { getIO } from "../socket";
 
 const router = Router();
 
-// TODO: Implement your data storage solution here
-// This starter uses in-memory storage with mock data
-// @ts-expect-error - This variable is for candidates to use when implementing endpoints
-let orders: Order[] = [...mockOrders];
-
-/**
- * GET /api/orders
- * List all orders, optionally filtered by status
- * Query params: ?status=pending (optional)
- */
-router.get('/', (_req: Request, res: Response) => {
-  // TODO: Implement this endpoint
-  // 1. Get the status query parameter if provided
-  // 2. Filter orders by status if query param exists
-  // 3. Return the filtered/all orders
-
-  res.status(501).json({ error: 'Not implemented yet' });
+// Placed before /:id to avoid route shadowing
+router.get("/analytics", (_req: Request, res: Response) => {
+  const analytics = orderService.getAnalytics();
+  res.json(analytics);
 });
 
-/**
- * GET /api/orders/:id
- * Get a specific order by ID
- */
-router.get('/:id', (_req: Request, res: Response) => {
-  // TODO: Implement this endpoint
-  // 1. Extract the order ID from params
-  // 2. Find the order in your data store
-  // 3. Return 404 if not found, or the order if found
-
-  res.status(501).json({ error: 'Not implemented yet' });
+router.get("/warnings", (_req: Request, res: Response) => {
+  const warnings = orderService.getDataQualityWarnings();
+  res.json(warnings);
 });
 
-/**
- * POST /api/orders
- * Create a new order
- */
-router.post('/', (_req: Request, res: Response) => {
-  // TODO: Implement this endpoint
-  // 1. Validate the request body
-  // 2. Generate a unique ID for the new order
-  // 3. Add createdAt timestamp
-  // 4. Save to your data store
-  // 5. Return the created order with 201 status
-
-  res.status(501).json({ error: 'Not implemented yet' });
+router.get("/", validateQuery, (req: Request, res: Response) => {
+  const filters = (req as Request & { parsedQuery: OrderFiltersInput })
+    .parsedQuery;
+  const result = orderService.getOrders(filters);
+  res.json(result);
 });
 
-/**
- * PATCH /api/orders/:id
- * Update an order's status
- */
-router.patch('/:id', (_req: Request, res: Response) => {
-  // TODO: Implement this endpoint
-  // 1. Extract order ID from params
-  // 2. Validate the new status from request body
-  // 3. Find the order and update its status
-  // 4. Return 404 if order not found
-  // 5. Return the updated order
-
-  res.status(501).json({ error: 'Not implemented yet' });
+router.get("/:id", (req: Request, res: Response) => {
+  const order = orderService.getOrderById(req.params.id);
+  if (!order) {
+    res.status(404).json({
+      error: "Order not found",
+      message: `No order with ID '${req.params.id}'`,
+    });
+    return;
+  }
+  res.json(order);
 });
+
+router.post(
+  "/",
+  validateBody(createOrderSchema),
+  (req: Request, res: Response) => {
+    const newOrder = orderService.createOrder(req.body);
+
+    try {
+      getIO().emit("order:created", newOrder);
+    } catch {
+      // Socket.IO not initialized — non-critical
+    }
+
+    res.status(201).json(newOrder);
+  },
+);
+
+router.patch(
+  "/:id",
+  validateBody(updateOrderStatusSchema),
+  (req: Request, res: Response) => {
+    const result = orderService.updateOrderStatus(
+      req.params.id,
+      req.body.status,
+    );
+
+    if ("error" in result) {
+      const statusCode = result.error === "Order not found" ? 404 : 400;
+      res.status(statusCode).json({ error: result.error });
+      return;
+    }
+
+    try {
+      getIO().emit("order:updated", result.order);
+    } catch {
+      // Socket.IO not initialized — non-critical
+    }
+
+    res.json(result.order);
+  },
+);
 
 export default router;
