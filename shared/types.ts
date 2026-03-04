@@ -1,11 +1,6 @@
-/**
- * Shared TypeScript types for Restaunax Order Management
- * These types are used by both frontend and backend for type safety
- */
+export type OrderStatus = "pending" | "preparing" | "ready" | "delivered";
 
-export type OrderStatus = 'pending' | 'preparing' | 'ready' | 'delivered';
-
-export type OrderType = 'delivery' | 'pickup';
+export type OrderType = "delivery" | "pickup";
 
 export interface OrderItem {
   id: string;
@@ -14,11 +9,8 @@ export interface OrderItem {
   price: number;
 }
 
-/**
- * Order entity
- * NOTE: This structure has customer data embedded directly in the order
- * Consider whether this is the best data modeling approach
- */
+// NOTE: customer data is embedded per order — in a real app, this would
+// be a separate Customer table with a foreign key.
 export interface Order {
   id: string;
   customerName: string;
@@ -30,23 +22,59 @@ export interface Order {
   items: OrderItem[];
   total: number;
   createdAt: string; // ISO 8601 date string
+  updatedAt?: string; // ISO 8601 date string — set on every status change
 }
 
-// API Response types
 export interface ApiError {
   error: string;
   message?: string;
 }
 
-// Request body types
 export interface CreateOrderRequest {
   customerName: string;
   customerEmail: string;
   customerPhone: string;
+  customerRewardPoints?: number;
   orderType: OrderType;
-  items: Omit<OrderItem, 'id'>[];
+  items: Omit<OrderItem, "id">[];
 }
 
 export interface UpdateOrderStatusRequest {
   status: OrderStatus;
+}
+
+export interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface OrderFilters {
+  status?: OrderStatus;
+  orderType?: OrderType;
+  search?: string;
+  sortBy?: "createdAt" | "total" | "customerName";
+  sortOrder?: "asc" | "desc";
+  page?: number;
+  limit?: number;
+}
+
+export interface OrderAnalytics {
+  totalOrders: number;
+  totalRevenue: number;
+  averageOrderValue: number;
+  ordersByStatus: Record<OrderStatus, number>;
+  ordersByType: Record<OrderType, number>;
+  revenueByType: Record<OrderType, number>;
+  topItems: { name: string; quantity: number; revenue: number }[];
+  recentOrdersCount: number; // orders in last hour
+}
+
+export interface DataQualityWarning {
+  orderId: string;
+  field: string;
+  issue: string;
+  severity: "warning" | "error";
 }
