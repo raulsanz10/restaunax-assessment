@@ -1,36 +1,74 @@
-import { Container, Typography, Box } from '@mui/material';
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Snackbar, Alert } from "@mui/material";
+import { useState, useCallback } from "react";
+import Layout from "./components/Layout";
+import ErrorBoundary from "./components/ErrorBoundary";
+import DashboardPage from "./pages/DashboardPage";
+import OrdersPage from "./pages/OrdersPage";
+import OrderDetailPage from "./pages/OrderDetailPage";
+import AnalyticsPage from "./pages/AnalyticsPage";
+import { useSocket } from "./hooks/useSocket";
 
-function App() {
-  // TODO: Implement your order management dashboard here
-  // 1. Fetch orders from the API using the service in ./services/api.ts
-  // 2. Display orders using Material-UI components
-  // 3. Add functionality to filter orders by status
-  // 4. Add functionality to update order status
-  // 5. Handle loading and error states
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 2,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+// Inner component that sits inside QueryClientProvider so we can
+// use React Query hooks (needed by the Socket.IO integration).
+function AppInner() {
+  const [notification, setNotification] = useState<string | null>(null);
+  const handleCloseNotification = useCallback(() => setNotification(null), []);
+  const handleSocketNotification = useCallback(
+    (message: string) => setNotification(message),
+    [],
+  );
+
+  useSocket({ onNotification: handleSocketNotification });
 
   return (
-    <Container maxWidth="lg">
-      <Box sx={{ my: 4 }}>
-        <Typography variant="h3" component="h1" gutterBottom>
-          Restaunax Order Dashboard
-        </Typography>
-        <Typography variant="body1" color="text.secondary" paragraph>
-          TODO: Build your order management interface here
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Hints:
-        </Typography>
-        <ul>
-          <li>Use the API service in ./services/api.ts to fetch orders</li>
-          <li>Display orders in a Card or Table layout</li>
-          <li>Show customer info (name, email, phone, reward points) for each order</li>
-          <li>Add status filter buttons or dropdown</li>
-          <li>Make order status updatable with a Select or Buttons</li>
-          <li>Show loading spinner while fetching data</li>
-          <li>Handle errors gracefully with error messages</li>
-        </ul>
-      </Box>
-    </Container>
+    <>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/orders/:id" element={<OrderDetailPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
+        </Route>
+      </Routes>
+
+      <Snackbar
+        open={!!notification}
+        autoHideDuration={4000}
+        onClose={handleCloseNotification}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+      >
+        <Alert
+          onClose={handleCloseNotification}
+          severity="info"
+          variant="filled"
+        >
+          {notification}
+        </Alert>
+      </Snackbar>
+    </>
+  );
+}
+
+function App() {
+  return (
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <AppInner />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 
